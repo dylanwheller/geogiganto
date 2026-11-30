@@ -12,7 +12,7 @@
  *   2. RevenueCat Dashboard → Products (then attach to Entitlements)
  *
  * Entitlements:
- *   "premium"  — lifetime one-time purchase (R250)
+ *   "premium"  — lifetime one-time purchase
  */
 
 import { Platform } from 'react-native';
@@ -52,9 +52,9 @@ function getLogLevel() {
 export const ENTITLEMENT_PREMIUM = 'premium';
 
 export const PRODUCT_IDS = {
-  /** R100 — one-time unlock for GeoGiganto only */
+  /** One-time unlock for GeoGiganto only */
   individual: 'smartypants_geogiganto',
-  /** R500 — one-time lifetime unlock across all Smarty Pants apps */
+  /** One-time lifetime unlock across all Smarty Pants apps */
   lifetime: 'smartypants_lifetime',
 } as const;
 

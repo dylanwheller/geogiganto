@@ -2,11 +2,13 @@
  * PaywallScreen — GeoGiganto
  *
  * Two-option paywall:
- *   1. GeoGiganto Only — R100 (smartypants_geogiganto)
- *   2. All Apps Bundle — R500 (smartypants_lifetime)
+ *   1. GeoGiganto Only (smartypants_geogiganto)
+ *   2. All Apps Bundle (smartypants_lifetime)
+ *
+ * Prices come from the store, so they can be changed without an app update.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -22,9 +24,9 @@ import { X, Check, Zap, ExternalLink } from 'lucide-react-native';
 import { Linking } from 'react-native';
 import { useRouter } from 'expo-router';
 import { cssInterop } from 'nativewind';
-import type { PurchasesPackage } from 'react-native-purchases';
 import { useSubscription } from '@/lib/SubscriptionContext';
-import { PRODUCT_IDS, purchasePackage, restorePurchases, getCurrentOffering } from '@/lib/revenueCat';
+import { purchasePackage, restorePurchases, hasPremiumEntitlement } from '@/lib/revenueCat';
+import { useStorePackages } from '@/lib/useStorePackages';
 
 cssInterop(X,            { className: { target: 'style', nativeStyleToProp: { color: true } } });
 cssInterop(Check,        { className: { target: 'style', nativeStyleToProp: { color: true } } });
@@ -38,9 +40,9 @@ const APP_EMOJI = '🌍';
 const APP_NAME  = 'GeoGiganto';
 
 const INDIVIDUAL_FEATURES = [
-  'Unlock all 4 GeoGiganto worlds',
-  'Daily geography challenge',
-  'No ads, ever',
+  'Every boss battle, including World 1',
+  'Worlds 2, 3 and 4',
+  'The Final Boss challenge',
 ];
 
 const BUNDLE_APPS = ['🔭 AstroAllo', '🌍 GeoGiganto', '📜 HistoryHadro', '🤖 CompSciCarno', '🔬 ScienceSteggo', '🔢 MathRex'];
@@ -56,23 +58,10 @@ export default function PaywallScreen({ modal = false, onClose }: PaywallScreenP
   const { refresh, applyCustomerInfo } = useSubscription();
   const router = useRouter();
 
-  const [individualPkg, setIndividualPkg] = useState<PurchasesPackage | null>(null);
-  const [lifetimePkg,   setLifetimePkg]   = useState<PurchasesPackage | null>(null);
-  const [selected, setSelected]           = useState<'individual' | 'lifetime'>('lifetime');
-  const [purchasing, setPurchasing]       = useState(false);
-  const [restoring, setRestoring]         = useState(false);
-  const [loadingOffers, setLoadingOffers] = useState(true);
-
-  useEffect(() => {
-    getCurrentOffering()
-      .then((offering) => {
-        const pkgs = offering?.availablePackages ?? [];
-        setIndividualPkg(pkgs.find((p) => p.product.identifier === PRODUCT_IDS.individual) ?? null);
-        setLifetimePkg(pkgs.find((p) => p.product.identifier === PRODUCT_IDS.lifetime) ?? null);
-      })
-      .catch((e) => console.warn('[Paywall] getOfferings error:', e))
-      .finally(() => setLoadingOffers(false));
-  }, []);
+  const { individualPkg, lifetimePkg, loading: loadingOffers } = useStorePackages();
+  const [selected, setSelected]     = useState<'individual' | 'lifetime'>('individual');
+  const [purchasing, setPurchasing] = useState(false);
+  const [restoring, setRestoring]   = useState(false);
 
   const handleClose = useCallback(() => { onClose?.(); }, [onClose]);
 
@@ -80,8 +69,8 @@ export default function PaywallScreen({ modal = false, onClose }: PaywallScreenP
     const pkg = selected === 'individual' ? individualPkg : lifetimePkg;
     if (!pkg) {
       Alert.alert(
-        'Not Available Yet',
-        'In-app purchases will be available once the app is published to Google Play.',
+        'Not Available Right Now',
+        'We could not load this from the store. Check your connection, close this screen and try again.',
         [{ text: 'OK' }],
       );
       return;
@@ -113,22 +102,30 @@ export default function PaywallScreen({ modal = false, onClose }: PaywallScreenP
   const handleRestore = useCallback(async () => {
     setRestoring(true);
     try {
-      const info = await restorePurchases();
-      if (info) {
-        applyCustomerInfo(info);
-      } else {
-        await refresh();
+      const info = await restorePurchases(); // null when the store could not be checked
+      if (!info) {
+        Alert.alert('Restore Failed', 'We could not check your purchases. Check your connection and try again.');
+        return;
+      }
+      applyCustomerInfo(info);
+      if (!hasPremiumEntitlement(info)) {
+        Alert.alert(
+          'Nothing to Restore',
+          `We found no purchase that unlocks ${APP_NAME}. Check that you are using the Google account you bought it with.`,
+        );
+        return;
       }
       Alert.alert('✅ Restored!', 'Your purchase has been restored — welcome back!');
       handleClose();
-    } catch (e: any) {
-      Alert.alert('Restore Failed', e.message ?? 'Nothing to restore.');
     } finally {
       setRestoring(false);
     }
-  }, [refresh, applyCustomerInfo, handleClose]);
+  }, [applyCustomerInfo, handleClose]);
 
-  const selectedPrice = selected === 'individual' ? 'R100' : 'R500';
+  const individualPrice = individualPkg?.product.priceString;
+  const lifetimePrice   = lifetimePkg?.product.priceString;
+  const selectedPrice   = selected === 'individual' ? individualPrice : lifetimePrice;
+  const missingPrice    = loadingOffers ? '…' : '–';
 
   const content = (
     <SafeAreaView className="flex-1 bg-background">
@@ -167,11 +164,11 @@ export default function PaywallScreen({ modal = false, onClose }: PaywallScreenP
                   <Text className={`font-bold text-sm font-nunito ${selected === 'individual' ? 'text-primary' : 'text-foreground'}`}>
                     {APP_NAME} Only
                   </Text>
-                  <Text className="text-muted-foreground text-xs font-nunito">All 4 worlds in this app</Text>
+                  <Text className="text-muted-foreground text-xs font-nunito">All worlds and bosses in this app</Text>
                 </View>
               </View>
               <View className="items-end ml-3">
-                <Text className={`font-black text-lg font-nunito ${selected === 'individual' ? 'text-primary' : 'text-foreground'}`}>R100</Text>
+                <Text className={`font-black text-lg font-nunito ${selected === 'individual' ? 'text-primary' : 'text-foreground'}`}>{individualPrice ?? missingPrice}</Text>
                 <Text className="text-muted-foreground text-[10px] font-nunito">one-time</Text>
               </View>
             </View>
@@ -199,7 +196,7 @@ export default function PaywallScreen({ modal = false, onClose }: PaywallScreenP
                 </Text>
               </View>
               <View className="items-end ml-3">
-                <Text className={`font-black text-lg font-nunito ${selected === 'lifetime' ? 'text-primary' : 'text-foreground'}`}>R500</Text>
+                <Text className={`font-black text-lg font-nunito ${selected === 'lifetime' ? 'text-primary' : 'text-foreground'}`}>{lifetimePrice ?? missingPrice}</Text>
                 <Text className="text-muted-foreground text-[10px] font-nunito">one-time</Text>
               </View>
             </View>
@@ -242,7 +239,7 @@ export default function PaywallScreen({ modal = false, onClose }: PaywallScreenP
               <>
                 <Zap size={18} className="text-white" />
                 <Text className="text-white font-black text-base font-nunito">
-                  Unlock Now — {selectedPrice}
+                  {selectedPrice ? `Unlock Now — ${selectedPrice}` : 'Unlock Now'}
                 </Text>
               </>
             )}
@@ -258,7 +255,7 @@ export default function PaywallScreen({ modal = false, onClose }: PaywallScreenP
 
           <Text className="text-[#c4b5fd]/70 text-xs text-center font-nunito leading-relaxed">
             One-time purchase. No subscription. No renewal.{'\n'}
-            Price in South African Rand (ZAR).
+            No ads.
           </Text>
 
           <TouchableOpacity

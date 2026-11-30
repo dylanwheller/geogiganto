@@ -24,6 +24,7 @@ import { useSubscription } from '@/lib/SubscriptionContext';
 import { getUserDailyStats } from '@/lib/firebase';
 import { AGE_RANGES, AGE_BAND_LABELS, type AgeRange } from '@/lib/ageBand';
 import PaywallScreen from '@/components/screens/PaywallScreen';
+import { useStorePackages } from '@/lib/useStorePackages';
 import { getAvatarSource } from '@/lib/avatars';
 import AvatarPicker from '@/components/AvatarPicker';
 import CrossPromoSection from '@/components/CrossPromoSection';
@@ -51,6 +52,7 @@ export default function ProfileScreen() {
   const { hasAccess, isLifetime, toggleMockPremium, isMockPremium } = useSubscription();
 
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const { individualPkg, lifetimePkg } = useStorePackages();
   const [difficultyUpdated, setDifficultyUpdated] = useState(false);
   const [loginStreak, setLoginStreak] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -284,7 +286,9 @@ export default function ProfileScreen() {
               <View className="flex-1">
                 <Text className="text-foreground font-bold font-nunito">Unlock Everything</Text>
                 <Text className="text-muted-foreground text-xs font-nunito">
-                  R100 this app · R500 all 6 apps
+                  {individualPkg && lifetimePkg
+                    ? `${individualPkg.product.priceString} this app · ${lifetimePkg.product.priceString} all 6 apps`
+                    : 'This app, or all 6 apps'}
                 </Text>
               </View>
               <ChevronRight size={20} color="#a855f7" />
